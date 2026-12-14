@@ -15,11 +15,11 @@
 		"db:demo": "wrangler d1 execute running-monster --local --file scripts/demo-whoop.sql"
 	},
 	"dependencies": {
-		"@cloudflare/workers-oauth-provider": "^1.2.4",
+		"@cloudflare/workers-oauth-provider": "^1.4.2",
 		"@fontsource-variable/archivo": "^5.3.1",
-		"@modelcontextprotocol/server": "2.3.1",
+		"@modelcontextprotocol/server": "2.5.0",
 		"@tanstack/react-query": "^5.108.7",
-		"agents": "^0.29.0",
+		"agents": "^0.36.0",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",
 		"drizzle-orm": "^0.45.4",
@@ -33,7 +33,7 @@
 		"zod": "^4.4.3"
 	},
 	"devDependencies": {
-		"@cloudflare/workers-types": "^5.20261203.1",
+		"@cloudflare/workers-types": "^5.20261209.1",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
@@ -43,6 +43,6 @@
 		"typescript": "6.0.3",
 		"vite": "^8.4.3",
 		"vitest": "^5.1.2",
-		"wrangler": "^4.105.0"
+		"wrangler": "^4.173.1"
 	}
 }
