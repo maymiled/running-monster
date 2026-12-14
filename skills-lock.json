@@ -14,6 +14,13 @@
       "source": "cloudflare/skills",
       "sourceType": "github"
     },
+    "crafting-effective-readmes": {
+      "commit": "3027f20f3181758385a1bb8c022d4041dfb4de84",
+      "computedHash": "e4c5a3ec30f44906b1333d2f6d27011b50631bf024295cb068f422382fdb5b5a",
+      "skillPath": "skills/crafting-effective-readmes/SKILL.md",
+      "source": "softaworks/agent-toolkit",
+      "sourceType": "github"
+    },
     "find-skills": {
       "commit": "5a6667828c196eb777dd1dc55189464b6f08a333",
       "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f",
