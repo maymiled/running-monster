@@ -1,9 +1,9 @@
 /**
  * WHOOP API v2 client: token storage/refresh + compact data helpers.
  *
- * WHOOP access tokens live ~1 hour. We keep the WHOOP refresh token in KV
- * (key `whoop_tokens:<whoopUserId>`) and refresh on demand, so the MCP
- * connection keeps working for weeks without re-login.
+ * WHOOP access tokens live ~1 hour and refresh tokens are single-use. Token
+ * storage and refresh serialisation live in the TokenVault Durable Object
+ * (src/token-vault.ts); this file only knows how to talk to WHOOP.
  */
 
 export const WHOOP_AUTHORIZE_URL = "https://api.prod.whoop.com/oauth/oauth2/auth";
@@ -35,7 +35,8 @@ type TokenResponse = {
 	token_type?: string;
 };
 
-const kvKey = (whoopUserId: string) => `whoop_tokens:${whoopUserId}`;
+/** The refresh token is dead (invalid_grant): only a new login can fix it. */
+export class WhoopAuthError extends Error {}
 
 function toStored(t: TokenResponse, previousRefresh?: string): WhoopTokens {
 	return {
@@ -64,20 +65,13 @@ export async function exchangeCode(opts: {
 			client_secret: opts.clientSecret,
 		}).toString(),
 	});
-	if (!resp.ok) {
-		throw new Error(`WHOOP token exchange failed (${resp.status}): ${await resp.text()}`);
-	}
+	if (!resp.ok) throw new Error(`WHOOP token exchange failed (${resp.status})`);
 	return toStored((await resp.json()) as TokenResponse);
 }
 
-async function refresh(
-	tokens: WhoopTokens,
-	clientId: string,
-	clientSecret: string,
-): Promise<WhoopTokens> {
-	if (!tokens.refresh_token) {
-		throw new Error("WHOOP session expired and no refresh token is stored: reconnect the connector.");
-	}
+/** Use the (single-use) refresh token. 400/401 = dead token; anything else = retry later. */
+export async function refreshTokens(tokens: WhoopTokens, clientId: string, clientSecret: string): Promise<WhoopTokens> {
+	if (!tokens.refresh_token) throw new WhoopAuthError("Pas de jeton de rafraîchissement : reconnecte WHOOP.");
 	const resp = await fetch(WHOOP_TOKEN_URL, {
 		method: "POST",
 		headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -89,49 +83,23 @@ async function refresh(
 			scope: "offline",
 		}).toString(),
 	});
-	if (!resp.ok) {
-		throw new Error(
-			`WHOOP token refresh failed (${resp.status}). Reconnect the connector. ${await resp.text()}`,
-		);
-	}
+	if (resp.status === 400 || resp.status === 401) throw new WhoopAuthError("La connexion WHOOP a expiré : reconnecte le connecteur dans Claude.");
+	if (!resp.ok) throw new Error(`WHOOP indisponible pendant le rafraîchissement (${resp.status}), nouvel essai plus tard.`);
 	return toStored((await resp.json()) as TokenResponse, tokens.refresh_token);
 }
 
-export async function saveTokens(kv: KVNamespace, whoopUserId: string, tokens: WhoopTokens) {
-	await kv.put(kvKey(whoopUserId), JSON.stringify(tokens));
-}
-
-/** Thin API client bound to one WHOOP user. */
+/** Thin API client. `token(force)` returns a valid access token (see TokenVault). */
 export class WhoopClient {
-	constructor(
-		private kv: KVNamespace,
-		private whoopUserId: string,
-		private clientId: string,
-		private clientSecret: string,
-	) {}
-
-	private async accessToken(forceRefresh = false): Promise<string> {
-		const raw = await this.kv.get(kvKey(this.whoopUserId));
-		if (!raw) throw new Error("No WHOOP tokens stored: reconnect the connector.");
-		let tokens = JSON.parse(raw) as WhoopTokens;
-		if (forceRefresh || Date.now() >= tokens.expires_at) {
-			tokens = await refresh(tokens, this.clientId, this.clientSecret);
-			await saveTokens(this.kv, this.whoopUserId, tokens);
-		}
-		return tokens.access_token;
-	}
+	constructor(private token: (forceRefresh?: boolean) => Promise<string>) {}
 
 	async get<T>(path: string, params: Record<string, string | undefined> = {}): Promise<T> {
 		const url = new URL(WHOOP_API + path);
 		for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, v);
 
-		let resp = await fetch(url, { headers: { Authorization: `Bearer ${await this.accessToken()}` } });
-		if (resp.status === 401) {
-			resp = await fetch(url, {
-				headers: { Authorization: `Bearer ${await this.accessToken(true)}` },
-			});
-		}
-		if (!resp.ok) throw new Error(`WHOOP API ${path} failed (${resp.status}): ${await resp.text()}`);
+		let resp = await fetch(url, { headers: { Authorization: `Bearer ${await this.token()}` } });
+		if (resp.status === 401) resp = await fetch(url, { headers: { Authorization: `Bearer ${await this.token(true)}` } });
+		if (resp.status === 429) throw new Error("WHOOP limite les requêtes pour l'instant, réessaie dans une minute.");
+		if (!resp.ok) throw new Error(`WHOOP API ${path} failed (${resp.status})`);
 		return (await resp.json()) as T;
 	}
 
@@ -140,12 +108,7 @@ export class WhoopClient {
 		const out: T[] = [];
 		let nextToken: string | undefined;
 		for (let i = 0; i < maxPages; i++) {
-			const page = await this.get<{ records: T[]; next_token?: string | null }>(path, {
-				start,
-				end,
-				limit: "25",
-				nextToken,
-			});
+			const page = await this.get<{ records: T[]; next_token?: string | null }>(path, { start, end, limit: "25", nextToken });
 			out.push(...page.records);
 			if (!page.next_token) break;
 			nextToken = page.next_token;

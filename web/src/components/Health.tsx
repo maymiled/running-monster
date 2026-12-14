@@ -79,7 +79,11 @@ export function RecoveryCard({ health, todays }: { health: HealthResponse | unde
 				<div>
 					<p className="font-semibold">Récup WHOOP</p>
 					<p className="text-[14px] text-muted">
-						{health?.sync.lastError ? "La dernière synchro a échoué. Réessaie depuis Santé." : "Pas encore de donnée aujourd'hui. Elle arrive après ton réveil."}
+						{health?.sync.needsReconnect
+							? "La connexion WHOOP a expiré : reconnecte le connecteur WHOOP dans Claude."
+							: health?.sync.lastError
+								? "La dernière synchro a échoué. Réessaie depuis Santé."
+								: "Pas encore de donnée aujourd'hui. Elle arrive après ton réveil."}
 					</p>
 				</div>
 			</section>

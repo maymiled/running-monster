@@ -49,6 +49,11 @@ export function HealthScreen() {
 				</button>
 			</div>
 			{syncMsg && <p className="mt-2 text-[14px] text-muted">{syncMsg}</p>}
+			{data?.sync.needsReconnect && (
+				<p role="alert" className="mt-3 rounded-2xl border p-4 text-[15px]" style={{ borderColor: "var(--rec-low)" }}>
+					La connexion WHOOP a expiré. Reconnecte le connecteur WHOOP dans Claude pour relancer la synchro.
+				</p>
+			)}
 			{error && <p className="mt-6 rounded-2xl border border-line p-4">Impossible de charger tes données : {error.message}</p>}
 			{isPending && <div className="mt-6 h-64 animate-pulse rounded-3xl bg-surface" />}
 

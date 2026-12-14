@@ -1,3 +1,6 @@
+import { sessionTypeForSport } from "./matching";
+import { getSetting } from "./settings";
+import { vaultFor } from "./token-vault";
 import { formatCycle, formatRecovery, formatSleep, formatWorkout, WhoopClient } from "./whoop";
 
 /**
@@ -7,21 +10,12 @@ import { formatCycle, formatRecovery, formatSleep, formatWorkout, WhoopClient } 
 
 const parisDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(iso));
 
-/** WHOOP sport name → session type of the plan. First match wins. */
-const SPORT_MAP: [RegExp, string][] = [
-	[/run|jog|treadmill|trail/i, "course"],
-	[/hyrox|functional|hiit|crossfit|boot ?camp|f45/i, "hyrox"],
-	[/weight|strength|powerlift|lifting/i, "muscu"],
-	[/pilates|reformer/i, "pilates"],
-	[/yoga|barre|stretch|mobility|balance/i, "balance"],
-];
-export const sessionTypeForSport = (sport: string) => SPORT_MAP.find(([re]) => re.test(sport))?.[1] ?? null;
-
 export async function syncWhoop(env: Env, days = 3): Promise<{ ok: boolean; message: string; matched?: number }> {
-	const uid = await env.OAUTH_KV.get("whoop_primary_user");
+	const uid = await getSetting(env.DB, "whoop_primary_user");
 	if (!uid) return { ok: false, message: "WHOOP n'est pas encore connecté (connecte le connecteur dans Claude une première fois)." };
 
-	const client = new WhoopClient(env.OAUTH_KV, uid, env.WHOOP_CLIENT_ID, env.WHOOP_CLIENT_SECRET);
+	const vault = vaultFor(env, uid);
+	const client = new WhoopClient((force) => vault.accessToken(force));
 	const end = new Date().toISOString();
 	const start = new Date(Date.now() - days * 86_400_000).toISOString();
 

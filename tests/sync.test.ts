@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sessionTypeForSport } from "../src/sync";
+import { sessionTypeForSport } from "../src/matching";
 import { mondayOf } from "../src/dates";
 
 describe("WHOOP sport → planned session type", () => {
