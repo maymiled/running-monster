@@ -1,0 +1,49 @@
+/**
+ * Running Monster: app UI + API + MCP server (WHOOP), one Worker.
+ * Wrangler config: https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "running-monster",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-03-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // These paths always reach the Worker; everything else is the static UI.
+    "run_worker_first": ["/api/*", "/mcp", "/mcp/*", "/authorize", "/callback", "/token", "/register", "/.well-known/*"]
+  },
+  "vars": {
+    // URL MCP clients connect to. After the first deploy:
+    // https://running-monster.<your-subdomain>.workers.dev/mcp
+    "MCP_RESOURCE": "http://localhost:8788/mcp",
+    // Comma-separated WHOOP user ids allowed on the MCP server (required in prod).
+    "ALLOWED_WHOOP_USER_IDS": "",
+    // Cloudflare Access (Zero Trust) settings for the app UI/API.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "ACCESS_ALLOWED_EMAIL": ""
+  },
+  /**
+   * Secrets (never commit them):
+   *   npx wrangler secret put WHOOP_CLIENT_ID
+   *   npx wrangler secret put WHOOP_CLIENT_SECRET
+   *   npx wrangler secret put COOKIE_ENCRYPTION_KEY   # openssl rand -hex 32
+   */
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "<Add-KV-ID>" }
+  ],
+  "d1_databases": [
+    // Create with: npx wrangler d1 create running-monster --jurisdiction eu
+    { "binding": "DB", "database_name": "running-monster", "database_id": "<Add-D1-ID>", "migrations_dir": "migrations" }
+  ],
+  // WHOOP sync every 3 hours
+  "triggers": { "crons": ["17 */3 * * *"] },
+  "observability": { "enabled": true },
+  "dev": { "port": 8788 },
+  "secrets": {
+    "required": ["WHOOP_CLIENT_ID", "WHOOP_CLIENT_SECRET", "COOKIE_ENCRYPTION_KEY"]
+  }
+}
