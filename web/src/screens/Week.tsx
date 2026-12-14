@@ -46,7 +46,7 @@ export function WeekScreen() {
 						</button>
 						{!isCurrent ? (
 							<button type="button" onClick={() => setWeekStart(mondayOf(today))} className="press rounded-full bg-bg/40 px-3 py-2 text-[13px] font-semibold backdrop-blur">
-								Cette semaine
+								Revenir à cette semaine
 							</button>
 						) : (
 							<span className="text-[13px] font-semibold text-muted">Cette semaine</span>

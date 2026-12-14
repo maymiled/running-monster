@@ -12,7 +12,8 @@
 		"cf-typegen": "wrangler types",
 		"type-check": "tsc --noEmit && tsc --noEmit -p web",
 		"test": "vitest run",
-		"db:demo": "wrangler d1 execute running-monster --local --file scripts/demo-whoop.sql"
+		"db:demo": "wrangler d1 execute running-monster --local --file scripts/demo-whoop.sql",
+		"build:demo": "vite build --config web/vite.config.ts --mode demo"
 	},
 	"dependencies": {
 		"@cloudflare/workers-oauth-provider": "^1.4.2",

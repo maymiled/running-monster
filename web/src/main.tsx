@@ -47,10 +47,15 @@ function App() {
 	);
 }
 
-createRoot(document.getElementById("root")!).render(
-	<StrictMode>
-		<QueryClientProvider client={queryClient}>
-			<App />
-		</QueryClientProvider>
-	</StrictMode>,
-);
+const render = () =>
+	createRoot(document.getElementById("root")!).render(
+		<StrictMode>
+			<QueryClientProvider client={queryClient}>
+				<App />
+			</QueryClientProvider>
+		</StrictMode>,
+	);
+
+// Demo build only: answer /api/* in the browser (see demo.ts). Tree-shaken out of the real build.
+if (import.meta.env.VITE_DEMO === "true") import("./demo").then(render);
+else render();
