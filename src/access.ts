@@ -55,3 +55,16 @@ export function requireAccess(): MiddlewareHandler<{ Bindings: AccessEnv }> {
 		return next();
 	};
 }
+
+/**
+ * CSRF guard for writes: a PATCH/POST/PUT/DELETE must come from this very site.
+ * Browsers always send Origin on these requests; another site cannot forge it.
+ */
+export function requireSameOrigin(): MiddlewareHandler {
+	return async (c, next) => {
+		if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return next();
+		const origin = c.req.header("Origin");
+		if (!origin || origin !== new URL(c.req.url).origin) return c.json({ error: "Origine refusée" }, 403);
+		return next();
+	};
+}

@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { mondayOf, todayParis } from "./dates";
+import { getSetting } from "./settings";
 import { syncWhoop } from "./sync";
+import { vaultFor } from "./token-vault";
 import type { HealthResponse } from "./shared/types";
 
 /** Health API (mounted under /api, so already behind Cloudflare Access). */
@@ -45,6 +47,9 @@ health.get("/health", async (c) => {
 		db.prepare("SELECT last_ok, last_error FROM sync_state WHERE key = 'whoop'").first<{ last_ok: string | null; last_error: string | null }>(),
 	]);
 
+	const uid = await getSetting(db, "whoop_primary_user");
+	const vault = uid ? await vaultFor(c.env, uid).status() : null;
+
 	const sleepBy = new Map(slp.results.map((s) => [s.date, s]));
 	const series = rec.results.map((r) => ({
 		date: r.date,
@@ -82,7 +87,12 @@ health.get("/health", async (c) => {
 			.sort((a, b) => a.weekStart.localeCompare(b.weekStart))
 			.map((w) => ({ ...w, runKm: Math.round(w.runKm * 10) / 10 })),
 		trend: { rhrPer90d: slopePer90(series.map((x) => x.rhr)), days: series.length },
-		sync: { lastOk: sync?.last_ok ?? null, lastError: sync?.last_error ?? null },
+		sync: {
+			lastOk: sync?.last_ok ?? null,
+			lastError: sync?.last_error ?? null,
+			connected: vault?.connected ?? false,
+			needsReconnect: vault?.needsReconnect ?? false,
+		},
 	};
 	return c.json(body);
 });

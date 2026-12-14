@@ -64,7 +64,7 @@ Un objectif de fond guide l'ensemble : **faire baisser ma FC au repos**. L'app n
 | 🎨 **La semaine en peinture** | Une strate de peinture marbrée par séance, qui prend la couleur de son sport quand elle est faite. Dessinée en SVG à partir des vraies données |
 | ❤️ **Santé** | Récup du jour avec conseil (« récup basse : fais le fractionné en version facile »), FC au repos et sa pente sur 3 mois, minutes en zones 1–2 par semaine, sommeil, VFC |
 | 📝 **Journal** | Ressenti après chaque séance : note, mots-clés (fatiguée, courbatures, fière…), texte ou dictée vocale |
-| 🔄 **Synchro WHOOP** | Toutes les 3 heures. Coche automatiquement la séance du plan qui correspond, sans jamais écraser ce que j'ai saisi moi-même |
+| 🔄 **Synchro WHOOP** | En quasi temps réel par webhooks signés, avec une synchro de rattrapage toutes les 3 heures. Coche automatiquement la séance du plan qui correspond, sans jamais écraser ce que j'ai saisi moi-même |
 | 🤖 **Claude coach** | Serveur MCP : Claude lit les données WHOOP et le planning, fait le bilan et prépare la semaine suivante |
 
 ## ✦ Architecture
@@ -82,22 +82,25 @@ flowchart LR
         subgraph worker["Worker running-monster"]
             api["/api<br/>planning · santé · journal"]
             mcp["/mcp<br/>outils pour Claude"]
-            cron["Cron toutes les 3 h<br/>synchro + coche auto"]
+            hook["/webhooks/whoop<br/>signature HMAC"]
+            cron["Cron 3 h<br/>rattrapage"]
         end
+        vault[["TokenVault<br/>Durable Object · UE<br/>jetons chiffrés"]]
         d1[("D1 · UE<br/>planning, journal,<br/>cache WHOOP")]
-        kv[("KV<br/>jetons WHOOP")]
     end
 
     phone -- HTTPS --> access --> api
-    claude -- "OAuth" --> mcp
+    claude -- OAuth --> mcp
+    whoop -- "événement signé" --> hook
     api -- "lit / écrit" --> d1
+    hook --> d1
+    cron --> d1
     mcp -- lit --> d1
-    cron -- "écrit" --> d1
-    cron -- "lit seulement" --> whoop
-    mcp -- "lit seulement" --> whoop
-    cron -.-> kv
-    mcp -.-> kv
+    hook & cron & mcp -- "jeton valide" --> vault
+    vault -- "rafraîchit, un seul à la fois" --> whoop
 ```
+
+**Pourquoi un Durable Object pour les jetons ?** WHOOP donne des jetons de rafraîchissement **à usage unique**. Si la synchro et Claude rafraîchissent en même temps, l'un des deux utilise un jeton déjà consommé et la connexion casse. KV est « cohérent à terme » et sans verrou : il ne protège pas de ça. Un Durable Object est une instance unique et fortement cohérente : toutes les demandes partagent un seul rafraîchissement, et le nouveau jeton est **enregistré avant d'être utilisé**.
 
 **Le trajet d'un clic sur « C'est fait »** : l'écran se met à jour tout de suite (mise à jour optimiste) → la requête `PATCH /api/sessions/:id` passe Cloudflare Access → le Worker revérifie le badge signé (JWT) → Zod valide le message et les règles (on ne déplace pas l'Hyrox du samedi) → D1 enregistre → si le serveur refuse, l'écran revient en arrière et affiche l'erreur.
 
@@ -107,11 +110,15 @@ flowchart LR
 |---|---|
 | Cloudflare Access | Personne n'atteint l'app sans se connecter avec mon e-mail |
 | Vérification JWT dans le code | Même une requête qui contournerait Access est refusée ; sans configuration, l'API refuse tout (elle échoue « fermée ») |
-| Liste blanche WHOOP | Seul mon compte WHOOP peut se connecter au serveur MCP |
+| Liste blanche WHOOP | Seul mon compte WHOOP peut se connecter au serveur MCP ; liste vide = personne |
+| Jetons chiffrés | Jetons WHOOP chiffrés en AES-GCM dans un Durable Object restreint à l'UE |
+| Webhooks signés | Signature HMAC vérifiée en temps constant, horodatage de moins de 10 min, dédoublonnage par `trace_id` |
+| Anti-CSRF | Toute écriture sur l'API doit venir de l'app elle-même (en-tête `Origin`) |
 | Lecture seule | Aucun droit d'écriture demandé à WHOOP |
 | Données en Europe | Base D1 créée avec la juridiction `eu` |
 | Secrets hors du code | Identifiants WHOOP en secrets Cloudflare, jamais dans git |
 | Validation partout | Chaque requête passe par Zod ; tout champ inattendu est rejeté |
+| Chaîne d'approvisionnement | CI GitHub (types, tests, build, audit) et Dependabot chaque semaine |
 | En-têtes | CSP stricte, `nosniff`, pas de framing, micro autorisé seulement pour la dictée |
 
 ## ✦ Le design
@@ -150,19 +157,20 @@ En local, Cloudflare Access est désactivé (uniquement sur `localhost`, refusé
 ## ✦ Déployer
 
 <details>
-<summary><b>Les 9 étapes (environ 30 min, depuis un ordinateur perso)</b></summary>
+<summary><b>Les 10 étapes (environ 30 min, depuis un ordinateur perso)</b></summary>
 
 <br>
 
 1. `npx wrangler login`
-2. `npx wrangler kv namespace create OAUTH_KV` → copier l'id dans `wrangler.jsonc`
+2. `npx wrangler kv namespace create OAUTH_KV` → copier l'id dans `wrangler.jsonc` (KV ne garde que l'état temporaire de connexion de Claude, aucune donnée de santé)
 3. `npx wrangler d1 create running-monster --jurisdiction eu` → copier l'id dans `wrangler.jsonc` (la juridiction ne peut plus changer ensuite)
 4. `npm run db:migrate:remote`
 5. `npm run deploy` → noter l'URL `https://running-monster.<sous-domaine>.workers.dev` et mettre `MCP_RESOURCE` à `…/mcp`
-6. Sur [developer.whoop.com](https://developer.whoop.com), créer une app : redirect `…/callback`, scopes `read:recovery read:cycles read:workout read:sleep read:profile read:body_measurement`
-7. Secrets : `npx wrangler secret put WHOOP_CLIENT_ID`, puis `WHOOP_CLIENT_SECRET`, puis `COOKIE_ENCRYPTION_KEY` (`openssl rand -hex 32`)
-8. **Cloudflare Access** (Zero Trust, gratuit) : une application sur le domaine `workers.dev` limitée à mon e-mail, et une seconde en « Bypass » pour `/mcp`, `/authorize`, `/callback`, `/token`, `/register`, `/.well-known/*`. Reporter le *team domain* et l'*AUD* dans `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD`, et l'e-mail dans `ACCESS_ALLOWED_EMAIL`
-9. `npm run deploy`, ajouter le connecteur dans Claude (`…/mcp`), puis remplir `ALLOWED_WHOOP_USER_IDS` (demander son `user_id` à Claude avec `get_profile`) et redéployer
+6. Sur [developer.whoop.com](https://developer.whoop.com), créer une app : redirect `…/callback`, webhook `…/webhooks/whoop` (modèle v2), scopes `read:recovery read:cycles read:workout read:sleep read:profile read:body_measurement`
+7. Secrets : `npx wrangler secret put` pour `WHOOP_CLIENT_ID`, `WHOOP_CLIENT_SECRET`, `COOKIE_ENCRYPTION_KEY` (`openssl rand -hex 32`) et `TOKEN_ENCRYPTION_KEY` (`openssl rand -base64 32`)
+8. **Cloudflare Access** (Zero Trust, gratuit) : une application sur le domaine `workers.dev` limitée à mon e-mail, et une seconde en « Bypass » pour `/mcp`, `/authorize`, `/callback`, `/token`, `/register`, `/.well-known/*`, `/webhooks/*`. Reporter le *team domain* et l'*AUD* dans `ACCESS_TEAM_DOMAIN` et `ACCESS_AUD`, et l'e-mail dans `ACCESS_ALLOWED_EMAIL`
+9. `npm run deploy`, puis ajouter le connecteur dans Claude (`…/mcp`). La première connexion est refusée et affiche mon `user_id` WHOOP : c'est voulu, la liste blanche est vide
+10. Mettre ce `user_id` dans `ALLOWED_WHOOP_USER_IDS`, `npm run deploy`, et reconnecter
 
 </details>
 
@@ -186,6 +194,8 @@ running-monster/
 │   ├── api.ts            # API de l'app : semaine, séances, journal
 │   ├── health.ts         # API santé : tendance FC au repos, VFC, sommeil
 │   ├── sync.ts           # synchro WHOOP + coche automatique des séances
+│   ├── token-vault.ts    # Durable Object : jetons WHOOP chiffrés, un seul rafraîchissement
+│   ├── crypto.ts         # AES-GCM et vérification HMAC des webhooks
 │   ├── access.ts         # vérification du badge Cloudflare Access
 │   ├── whoop.ts          # client WHOOP : jetons, rafraîchissement, formatage
 │   ├── whoop-handler.ts  # connexion OAuth WHOOP
@@ -223,8 +233,11 @@ Le projet a été conçu et codé avec Claude, en s'appuyant sur des **skills** 
 - [x] Onglet Santé centré sur la FC au repos
 - [x] Détail des séances et journal de ressentis avec dictée
 - [x] Serveur MCP WHOOP pour Claude
+- [x] Revue d'architecture : jetons dans un Durable Object chiffré, webhooks signés, anti-CSRF, CI et Dependabot
 - [ ] Carnet de muscu : série par série, charges pré-remplies, minuteur de repos
 - [ ] Outils MCP pour lire et écrire le planning (le bilan du dimanche écrit directement la semaine suivante)
+- [ ] Outils MCP qui lisent le cache D1 plutôt que l'API WHOOP (plus rapide, moins d'appels)
+- [ ] Tests d'intégration dans le vrai runtime (`@cloudflare/vitest-pool-workers`)
 - [ ] App installable sur iPhone (PWA) et rappel la veille des séances
 - [ ] Déploiement en production
 - [ ] Base prête pour plusieurs utilisateurs, puis ouverture à quelques amis
@@ -233,6 +246,8 @@ Le projet a été conçu et codé avec Claude, en s'appuyant sur des **skills** 
 
 - Découper une app en **front-end** et **back-end**, et faire passer chaque action par une API.
 - **OAuth** : donner un accès limité à WHOOP sans jamais partager mon mot de passe, et rafraîchir les jetons tout seul.
+- La **concurrence** : deux traitements qui touchent la même donnée en même temps peuvent la casser ; un Durable Object les met en file.
+- **Webhooks vs polling** : être prévenue d'un changement plutôt que de demander sans cesse, avec une synchro de rattrapage parce que des événements peuvent se perdre.
 - La **défense en profondeur** : plusieurs protections empilées, et un serveur qui refuse tout quand il est mal configuré.
 - Les **migrations SQL** : faire évoluer une base de données de façon reproductible.
 - Un design **guidé par les données** : la peinture de la semaine n'est pas une décoration, c'est un graphique.

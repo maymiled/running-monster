@@ -3,7 +3,11 @@ import type { AuthRequest, OAuthHelpers } from "@cloudflare/workers-oauth-provid
 import { Hono } from "hono";
 import { api } from "./api";
 import { getUpstreamAuthorizeUrl, type Props } from "./utils";
-import { exchangeCode, saveTokens, WHOOP_API, WHOOP_AUTHORIZE_URL, WHOOP_SCOPES } from "./whoop";
+import { verifyWhoopSignature } from "./crypto";
+import { allowedWhoopUsers, setSetting } from "./settings";
+import { syncWhoop } from "./sync";
+import { vaultFor } from "./token-vault";
+import { exchangeCode, WHOOP_API, WHOOP_AUTHORIZE_URL, WHOOP_SCOPES } from "./whoop";
 import {
 	addApprovedClient,
 	bindStateToSession,
@@ -162,21 +166,18 @@ app.get("/callback", async (c) => {
 	const whoopUserId = String(profile.user_id);
 
 	// Only the WHOOP accounts listed in ALLOWED_WHOOP_USER_IDS may use this server.
-	const allowed = (c.env.ALLOWED_WHOOP_USER_IDS ?? "")
-		.split(",")
-		.map((s) => s.trim())
-		.filter(Boolean);
-	if (allowed.length > 0 && !allowed.includes(whoopUserId)) {
-		console.warn(`Refused WHOOP user ${whoopUserId}`);
+	// Empty list = nobody (fail closed): the page tells you your id so you can add it.
+	if (!allowedWhoopUsers(c.env).includes(whoopUserId)) {
+		console.warn("Refused WHOOP user (not in ALLOWED_WHOOP_USER_IDS)");
 		return c.text(
-			`This server is private. (Your WHOOP user id is ${whoopUserId}: add it to ALLOWED_WHOOP_USER_IDS if this is your own server.)`,
+			`Ce serveur est privé. Si c'est ton propre serveur, ajoute ${whoopUserId} à ALLOWED_WHOOP_USER_IDS dans wrangler.jsonc, redéploie, puis reconnecte-toi.`,
 			403,
 		);
 	}
 
-	await saveTokens(c.env.OAUTH_KV, whoopUserId, tokens);
-	// The app syncs this account's data in the background (single-user server).
-	await c.env.OAUTH_KV.put("whoop_primary_user", whoopUserId);
+	await vaultFor(c.env, whoopUserId).save(tokens);
+	// The app syncs this account's data in the background (single-user server for now).
+	await setSetting(c.env.DB, "whoop_primary_user", whoopUserId);
 
 	const name = `${profile.first_name} ${profile.last_name}`.trim();
 	const { redirectTo } = await c.env.OAUTH_PROVIDER.completeAuthorization({
@@ -190,6 +191,35 @@ app.get("/callback", async (c) => {
 	const headers = new Headers({ Location: redirectTo });
 	if (clearSessionCookie) headers.set("Set-Cookie", clearSessionCookie);
 	return new Response(null, { status: 302, headers });
+});
+
+/**
+ * WHOOP webhooks: near real-time updates (the 3-hourly cron stays as the safety net).
+ * Signature = base64(HMAC-SHA256(timestamp + raw body, client secret)).
+ * Reply 2xx fast, work in the background, de-duplicate on trace_id.
+ */
+const MAX_SKEW_MS = 10 * 60 * 1000;
+app.post("/webhooks/whoop", async (c) => {
+	const raw = await c.req.text();
+	const ts = c.req.header("X-WHOOP-Signature-Timestamp") ?? "";
+	const sig = c.req.header("X-WHOOP-Signature") ?? "";
+	if (!ts || !sig || Math.abs(Date.now() - Number(ts)) > MAX_SKEW_MS) return c.body(null, 401);
+	if (!(await verifyWhoopSignature(c.env.WHOOP_CLIENT_SECRET, ts, raw, sig))) return c.body(null, 401);
+
+	let event: { user_id?: number; type?: string; trace_id?: string };
+	try {
+		event = JSON.parse(raw);
+	} catch {
+		return c.body(null, 400);
+	}
+	if (!event.trace_id || !event.type) return c.body(null, 400);
+	if (!allowedWhoopUsers(c.env).includes(String(event.user_id))) return c.body(null, 204); // not ours: ignore quietly
+
+	const res = await c.env.DB.prepare("INSERT OR IGNORE INTO webhook_events (trace_id, type) VALUES (?1, ?2)")
+		.bind(event.trace_id, event.type)
+		.run();
+	if ((res.meta.changes ?? 0) > 0) c.executionCtx.waitUntil(syncWhoop(c.env, 2).then((r) => console.log("webhook sync", r.ok)));
+	return c.body(null, 204);
 });
 
 export { app as WhoopHandler };

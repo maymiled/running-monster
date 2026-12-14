@@ -2,7 +2,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { z } from "zod";
-import { requireAccess } from "./access";
+import { requireAccess, requireSameOrigin } from "./access";
 import { mondayOf, todayParis } from "./dates";
 import { health } from "./health";
 export { mondayOf, todayParis };
@@ -89,6 +89,7 @@ type ApiEnv = { Bindings: Env };
 export const api = new Hono<ApiEnv>();
 
 api.use("*", requireAccess() as any);
+api.use("*", requireSameOrigin());
 
 // Security headers on every API response.
 api.use("*", async (c, next) => {

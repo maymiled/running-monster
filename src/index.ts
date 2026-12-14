@@ -12,6 +12,8 @@ import {
 	WhoopClient,
 } from "./whoop";
 import { syncWhoop } from "./sync";
+import { vaultFor } from "./token-vault";
+export { TokenVault } from "./token-vault";
 import { WhoopHandler } from "./whoop-handler";
 
 const DAY_MS = 86_400_000;
@@ -43,12 +45,8 @@ function createServer() {
 	const props = getMcpAuthContext()?.props as Props | undefined;
 	if (!props) return server;
 
-	const whoop = new WhoopClient(
-		env.OAUTH_KV,
-		props.whoopUserId,
-		env.WHOOP_CLIENT_ID,
-		env.WHOOP_CLIENT_SECRET,
-	);
+	const vault = vaultFor(env, props.whoopUserId);
+	const whoop = new WhoopClient((force) => vault.accessToken(force));
 
 	server.registerTool(
 		"get_profile",

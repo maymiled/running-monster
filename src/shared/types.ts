@@ -83,7 +83,7 @@ export type HealthResponse = {
 	weekly: { weekStart: string; easyMin: number; runKm: number }[];
 	/** Long-term resting HR trend: linear fit over the period, in bpm per 90 days. */
 	trend: { rhrPer90d: number | null; days: number };
-	sync: { lastOk: string | null; lastError: string | null };
+	sync: { lastOk: string | null; lastError: string | null; connected: boolean; needsReconnect: boolean };
 };
 
 export type JournalEntry = {
