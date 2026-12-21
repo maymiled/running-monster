@@ -47,10 +47,36 @@ const TEMPLATES: Template[] = [
 			["Extension triceps", 3, 10],
 		].map(([name, sets, reps], i) => ({ position: i + 1, name: String(name), sets: Number(sets), reps: Number(reps), restSec: 60 })),
 	},
+	{
+		id: "upper_pull",
+		name: "Haut du corps – tirage",
+		focus: "Tirage, pour le sled pull",
+		exercises: [
+			["Tirage horizontal", 4, 10, 90],
+			["Tirage vertical", 4, 10, 90],
+			["Rowing haltère (par bras)", 3, 10, 60],
+			["Gainage planche (s)", 3, 45, 45],
+		].map(([name, sets, reps, rest], i) => ({ position: i + 1, name: String(name), sets: Number(sets), reps: Number(reps), restSec: Number(rest) })),
+	},
+	{
+		id: "legs_hyrox",
+		name: "Bas du corps + Hyrox",
+		focus: "Force jambes, sleds et wall balls",
+		exercises: [
+			["Goblet squat", 4, 8, 90],
+			["Fente bulgare (par jambe)", 3, 8, 90],
+			["Hip thrust", 3, 10, 90],
+			["Wall balls", 5, 10, 60],
+			["Sled push (m)", 4, 15, 90],
+			["Sled pull (m)", 4, 15, 90],
+		].map(([name, sets, reps, rest], i) => ({ position: i + 1, name: String(name), sets: Number(sets), reps: Number(reps), restSec: Number(rest) })),
+	},
 ];
 
 /** A typical week, re-dated to whatever week is being viewed. */
 function weekPlan(weekStart: string): Session[] {
+	const real = REAL_WEEKS[weekStart];
+	if (real) return real(weekStart);
 	const d = (i: number) => addDays(weekStart, i);
 	const base = (id: string, i: number, slot: string, sort: number, type: Session["type"], title: string, extra: Partial<Session> = {}): Session => ({
 		id: `${weekStart}-${id}`,
@@ -103,6 +129,79 @@ function weekPlan(weekStart: string): Session[] {
 	];
 }
 
+/** Real planned weeks (same content as the D1 migrations), shown instead of the typical week. */
+const REAL_NOTES: Record<string, string> = {
+	"2026-12-21": "Semaine 0 de la prépa Grand Palais. Reprise après le 1er Hyrox (18 déc, 1h53). Istanbul ven–dim : course seulement.",
+};
+const REAL_WEEKS: Record<string, (weekStart: string) => Session[]> = {
+	"2026-12-21": (weekStart) => {
+		const s = (id: string, i: number, slot: string, type: Session["type"], title: string, extra: Partial<Session> = {}): Session => ({
+			id: `${weekStart}-${id}`,
+			weekStart,
+			date: addDays(weekStart, i),
+			slot,
+			sort: 1,
+			type,
+			title,
+			details: null,
+			templateId: null,
+			priority: "core",
+			locked: false,
+			status: "todo",
+			doneSource: null,
+			whoopWorkoutId: null,
+			feeling: null,
+			note: null,
+			blocks: null,
+			tags: [],
+			...extra,
+		});
+		return [
+			s("1", 0, "soir", "muscu", "Haut du corps – tirage", {
+				templateId: "upper_pull",
+				priority: "bonus",
+				details: "La base pour progresser au sled pull. Si t'es encore cassée de vendredi : repos.",
+			}),
+			s("2", 1, "midi", "course", "Footing Z2 6–7 km", {
+				details: "Avec les collègues si ça tombe.",
+				blocks: [{ label: "Footing", detail: "6–7 km en zone 2. Tu dois pouvoir parler." }],
+			}),
+			s("3", 2, "matin", "course", "Fractionné 3 × 2 km", {
+				details: "3 × 2 km à 5'15–5'18, récup 2'30 trottinée.",
+				blocks: [
+					{ label: "Échauffement", detail: "10 min très facile" },
+					{ label: "Corps de séance", detail: "3 × 2 km à 5'15–5'18/km, récup 2'30 en trottinant" },
+					{ label: "Retour au calme", detail: "10 min très facile" },
+				],
+			}),
+			s("4", 3, "matin", "muscu", "Bas du corps + sleds + wall balls", {
+				templateId: "legs_hyrox",
+				details: "Sleds charge légère : on travaille la technique.",
+				blocks: [
+					{ label: "Force", detail: "Goblet squat 4×8, fente bulgare 3×8 par jambe, hip thrust 3×10" },
+					{ label: "Wall balls", detail: "5×10 : squat complet, tu lances dans l'élan de la remontée" },
+					{ label: "Sleds", detail: "4 × 15 m push et 4 × 15 m pull, charge légère, technique" },
+				],
+			}),
+			s("5", 4, "libre", "repos", "Voyage Istanbul", { details: "Repos." }),
+			s("6", 5, "matin", "course", "Sortie longue Z2 10–12 km", {
+				details: "Istanbul : vraiment en zone 2.",
+				blocks: [
+					{ label: "Sortie longue", detail: "10–12 km en zone 2" },
+					{ label: "Fin", detail: "5 min de marche et étirements légers" },
+				],
+			}),
+			s("7", 6, "matin", "course", "Footing + circuit poids du corps", {
+				details: "5 km facile, puis circuit sans matériel.",
+				blocks: [
+					{ label: "Footing", detail: "5 km facile" },
+					{ label: "Circuit", detail: "3 tours : 20 fentes marchées, 15 squats, 10 burpees broad jumps" },
+				],
+			}),
+		];
+	},
+};
+
 /** Last week starts half done, with a couple of journal entries, so screens aren't empty. */
 function seedPast(weekStart: string, sessions: Session[]): Session[] {
 	return sessions.map((x, i) => {
@@ -135,9 +234,9 @@ const persist = () => {
 function week(start: string): WeekResponse {
 	const current = mondayOf(localISO());
 	let sessions = weekPlan(start);
-	if (start < current) sessions = seedPast(start, sessions);
+	if (start < current && !REAL_WEEKS[start]) sessions = seedPast(start, sessions);
 	sessions = sessions.map((x) => overrides[x.id] ?? x);
-	const empty: WeekResponse = { weekStart: start, notes: null, review: null, sessions: [], summary: { planned: 0, done: 0, bonusDone: 0, byType: {} } };
+	const empty: WeekResponse = { weekStart: start, notes: REAL_NOTES[start] ?? null, review: null, sessions: [], summary: { planned: 0, done: 0, bonusDone: 0, byType: {} } };
 	return sessions.reduce((w, x) => withSession({ ...w, sessions: [...w.sessions, x] }, x), empty);
 }
 
