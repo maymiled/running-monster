@@ -41,9 +41,9 @@ const TEMPLATES: Template[] = [
 		exercises: [
 			["Chest press", 4, 10],
 			["Tirage vertical", 4, 10],
-			["Shoulder press", 4, 12],
-			["Tirage poulie front", 3, 15],
-			["Biceps curl", 3, 15],
+			["Shoulder press", 4, 10],
+			["Tirage poulie front", 4, 10],
+			["Biceps curl", 3, 10],
 			["Extension triceps", 3, 10],
 		].map(([name, sets, reps], i) => ({ position: i + 1, name: String(name), sets: Number(sets), reps: Number(reps), restSec: 60 })),
 	},
