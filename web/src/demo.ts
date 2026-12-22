@@ -157,14 +157,15 @@ const REAL_WEEKS: Record<string, (weekStart: string) => Session[]> = {
 			...extra,
 		});
 		return [
-			s("1", 0, "soir", "muscu", "Haut du corps – tirage", {
-				templateId: "upper_pull",
-				priority: "bonus",
-				details: "La base pour progresser au sled pull. Si t'es encore cassée de vendredi : repos.",
+			s("8", 1, "midi", "muscu", "Haut du corps", {
+				templateId: "upper",
+				details: "La séance du coach. Commence par les deux tirages (sled pull). Bonus : 3×10 rowing haltère.",
 			}),
-			s("2", 1, "midi", "course", "Footing Z2 6–7 km", {
-				details: "Avec les collègues si ça tombe.",
-				blocks: [{ label: "Footing", detail: "6–7 km en zone 2. Tu dois pouvoir parler." }],
+			s("9", 1, "midi", "course", "Footing cool 15–20'", {
+				sort: 2,
+				priority: "bonus",
+				details: "Seulement si t'as le temps après la salle.",
+				blocks: [{ label: "Footing", detail: "15–20 min très facile" }],
 			}),
 			s("3", 2, "matin", "course", "Fractionné 3 × 2 km", {
 				details: "3 × 2 km à 5'15–5'18, récup 2'30 trottinée.",
