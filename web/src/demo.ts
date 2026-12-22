@@ -165,15 +165,15 @@ const REAL_WEEKS: Record<string, (weekStart: string) => Session[]> = {
 				details: "Seulement si t'as le temps après la salle.",
 				blocks: [{ label: "Footing", detail: "15–20 min très facile" }],
 			}),
-			s("3", 2, "matin", "course", "Fractionné 3 × 2 km", {
-				details: "3 × 2 km à 5'15–5'18, récup 2'30 trottinée.",
+			s("3", 3, "matin", "course", "Fractionné 3 × 2 km", {
+				details: "3 × 2 km à 5'15–5'18, récup 2'30 trottinée. Jambes lourdes après les sleds d'hier : passe à 4 × 1 km à la même allure.",
 				blocks: [
 					{ label: "Échauffement", detail: "10 min très facile" },
 					{ label: "Corps de séance", detail: "3 × 2 km à 5'15–5'18/km, récup 2'30 en trottinant" },
 					{ label: "Retour au calme", detail: "10 min très facile" },
 				],
 			}),
-			s("4", 3, "matin", "muscu", "Hyrox spé : sleds + wall balls", {
+			s("4", 2, "midi", "muscu", "Hyrox spé : sleds + wall balls", {
 				templateId: "legs_hyrox",
 				details: "~65 min. Sleds femme Open en course : push 102 kg, pull 78 kg (sled compris). Ce jour : 70–80 % au début, monte si la technique tient.",
 				blocks: [
