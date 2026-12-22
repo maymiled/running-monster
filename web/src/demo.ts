@@ -41,9 +41,9 @@ const TEMPLATES: Template[] = [
 		exercises: [
 			["Chest press", 4, 10],
 			["Tirage vertical", 4, 10],
-			["Shoulder press", 4, 10],
-			["Tirage horizontal", 4, 10],
-			["Biceps curl", 3, 10],
+			["Shoulder press", 4, 12],
+			["Tirage poulie front", 3, 15],
+			["Biceps curl", 3, 15],
 			["Extension triceps", 3, 10],
 		].map(([name, sets, reps], i) => ({ position: i + 1, name: String(name), sets: Number(sets), reps: Number(reps), restSec: 60 })),
 	},
@@ -159,7 +159,7 @@ const REAL_WEEKS: Record<string, (weekStart: string) => Session[]> = {
 		return [
 			s("8", 1, "midi", "muscu", "Haut du corps", {
 				templateId: "upper",
-				details: "La séance du coach. Commence par les deux tirages (sled pull). Bonus : 3×10 rowing haltère.",
+				details: "La séance du coach. Commence par les deux tirages (sled pull) : tirage vertical et tirage poulie front. Bonus : 3×10 rowing haltère.",
 			}),
 			s("9", 1, "midi", "course", "Footing cool 15–20'", {
 				sort: 2,
